@@ -1,0 +1,83 @@
+ public async Task<TaskDto> Handle (CreateTaskCommand request,CancellationToken cancellationToken)
+    {
+        var task = TaskItem.Create(request.Title,request.Description,request.DueDate);
+
+        var created = await _repository.AddAsync(task);
+        return new TaskDto
+        {
+            Id = created.Id,
+            Title = created.Title,
+            Description = created.Description,
+            Status = created.Status.ToString(),
+            CreatedAt = created.CreatedAt,
+            DueDate = created.DueDate
+        };
+    }
+
+
+The issue is that await is missing on the AddAsync call. Open CreateTaskCommand.cs and find this line:
+csharpvar created = _repository.AddAsync(task);
+Change it to:
+csharpvar created = await _repository.AddAsync(task);
+
+Why this happened
+Without await, created is of type Task<TaskItem> — the async wrapper itself, not the actual TaskItem inside it.
+csharp// Without await — created is Task<TaskItem> (the wrapper)
+var created = _repository.AddAsync(task);
+created.Description  // ❌ Task doesn't have Description
+
+// With await — created is TaskItem (the actual object)
+var created = await _repository.AddAsync(task);
+created.Description  // ✅ TaskItem has Description
+Think of it like a gift box. Task<TaskItem> is the box. await unwraps the box and gives you the actual gift (TaskItem) inside.
+
+Save and build:
+bashdotnet build
+Paste the result! 👇You said: can u explain this again I didn't understandcan u explain this again I didn't understandWithout await, created is of type Task<TaskItem> — the async wrapper itself, not the actual TaskItem inside it.9:37 PMClaude responded: Sure!Sure! Let me explain with a real life analogy.
+
+The Swiggy Analogy
+Imagine you order food on Swiggy.
+var order = Swiggy.PlaceOrder("Biryani");
+At this point order is not the Biryani. It's the delivery tracking object — it has a status, a delivery person, an ETA. The Biryani is still being prepared.
+To actually GET the Biryani you have to wait for delivery:
+var biryani = await Swiggy.PlaceOrder("Biryani");
+Now biryani is the actual food you can eat.
+
+In our code
+csharp// WITHOUT await
+var created = _repository.AddAsync(task);
+created here is the delivery tracking object — it's Task<TaskItem>. The database operation is still running. You don't have the actual TaskItem yet.
+csharpcreated.Description  // ❌ tracking object has no Description
+created.Title        // ❌ tracking object has no Title
+
+csharp// WITH await
+var created = await _repository.AddAsync(task);
+await says — "pause here, wait for the database to finish, then give me the actual result". Now created is the real TaskItem.
+csharpcreated.Description  // ✅ actual TaskItem has Description
+created.Title        // ✅ actual TaskItem has Title
+
+Visual picture
+_repository.AddAsync(task)
+        │
+        │   This is happening in the background (DB saving...)
+        │
+        ▼
+   Task<TaskItem>         ← just the "promise" that data will come
+        │
+        │  await  ← you wait here until DB is done
+        │
+        ▼
+     TaskItem             ← the actual object with all properties
+
+One more analogy — ATM
+csharp// This is like putting your card in ATM and pressing withdraw
+var operation = atm.WithdrawAsync(500);
+// operation is the TRANSACTION PROCESS — not the cash yet
+
+// This is like waiting for the cash to come out
+var cash = await atm.WithdrawAsync(500);
+// cash is the ACTUAL MONEY you can use
+
+The rule to remember:
+
+Whenever a method returns Task<T>, always put await in front of it. Otherwise you get the wrapper, not the value inside.

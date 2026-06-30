@@ -1,0 +1,45 @@
+Really good observation! Let me break it down step by step.
+
+What's actually happening in memory vs database
+csharp// Step 1 — FETCH from database into memory
+var task = await _repository.GetByIdAsync(request.Id);
+At this point task is a C# object sitting in RAM. The database still has the OLD values.
+RAM:      task.Title = "Buy groceries"   ← fetched from DB
+DATABASE: Title = "Buy groceries"        ← still old value
+
+csharp// Step 2 — MODIFY the object in memory
+task.UpdateDetails(request.Title, request.Description, request.DueDate);
+task.ChangeStatus(request.Status);
+Now the RAM object has new values — but database STILL has old values.
+RAM:      task.Title = "Buy groceries and cook"  ← updated in memory
+DATABASE: Title = "Buy groceries"                ← still old value!
+
+csharp// Step 3 — PUSH changes back to database
+await _repository.UpdateAsync(task);
+Now database gets updated with the new values.
+RAM:      task.Title = "Buy groceries and cook"  ← updated
+DATABASE: Title = "Buy groceries and cook"       ← finally updated!
+
+Why not update directly in the database?
+You might wonder — why not just run a SQL UPDATE directly without fetching first?
+sql-- Why not just do this directly?
+UPDATE Tasks SET Title = 'new title' WHERE Id = 1
+Two reasons:
+Reason 1 — Business rules need to run
+csharptask.ChangeStatus(request.Status);
+Inside ChangeStatus there's a business rule:
+csharpif (Status == TaskStatus.Cancelled && newStatus != TaskStatus.Cancelled)
+    throw new InvalidOperationException("Cannot reopen a cancelled task.");
+This rule needs the CURRENT status to check against. You can only know the current status by fetching the object first.
+Reason 2 — EF Core tracks changes
+EF Core watches the object after you fetch it. When you call UpdateAsync, EF Core knows exactly which properties changed and generates the most efficient SQL:
+sql-- EF Core only updates what actually changed
+UPDATE Tasks SET Title = @title, UpdatedAt = @date WHERE Id = @id
+Instead of blindly updating every column.
+
+Simple analogy
+Think of editing a Google Doc:
+Step 1 — Open the doc          → fetch from DB into memory
+Step 2 — Edit the text         → modify object in memory  
+Step 3 — Click Save            → push changes back to DB
+You can't edit without opening first. You can't save without editing first. All 3 steps are always needed.

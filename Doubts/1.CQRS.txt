@@ -1,0 +1,31 @@
+    Before we write CQRS handlers, we need to install MediatR
+MediatR is the NuGet package that enables the CQRS pattern in .NET. Run this in Terminal:
+bashdotnet add TaskManager.Application package MediatR
+Verify it installed:
+bash:dotnet build
+
+Quick concept — CQRS before we code it
+CQRS stands for Command Query Responsibility Segregation.
+It sounds complex but the idea is simple:
+Every operation is either a COMMAND or a QUERY — never both.
+
+QUERY  = "Give me data"     → never changes anything
+COMMAND = "Change something" → never returns data (except confirmation)
+Real life analogy — think of a bank:
+QUERY   → "What is my balance?"        → read only, nothing changes
+COMMAND → "Transfer ₹500 to Anagha"   → changes state, no need to return balance
+In our app:
+QUERY   → GetAllTasksQuery    → fetches tasks, nothing changes
+COMMAND → CreateTaskCommand   → creates a task, changes the database
+COMMAND → UpdateTaskCommand   → updates a task
+COMMAND → DeleteTaskCommand   → deletes a task
+
+How MediatR fits in:
+Without MediatR, your controller directly calls services:
+csharp// Controller knows about TaskService — tightly coupled
+_taskService.CreateTask(command);
+With MediatR, controller just sends a message:
+csharp// Controller knows nothing about who handles it — loosely coupled
+await _mediator.Send(new CreateTaskCommand(...));
+MediatR acts as a postman — controller drops a letter (Command/Query),
+ MediatR delivers it to the right handler. Controller and Handler never know about each other.
